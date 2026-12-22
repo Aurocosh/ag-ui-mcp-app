@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * Stdio MCP App server for Cursor chat cards.
- * Scaffold: one UI resource and show_buttons. Later phases add layouts and the other forms.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { SCAFFOLD_UI } from "./ui/scaffold.js";
+import { layoutError, layoutNodeSchema } from "./layout.js";
+import { BUTTONS_UI } from "./ui/buttons.js";
 
 const RESOURCE_URI = "ui://ag-ui-mcp-app/buttons";
 const MIME = "text/html;profile=mcp-app";
@@ -28,7 +28,7 @@ server.resource(
       {
         uri: uri.href,
         mimeType: MIME,
-        text: SCAFFOLD_UI(),
+        text: BUTTONS_UI(),
         _meta: {
           ui: {
             csp: {},
@@ -44,11 +44,13 @@ server.registerTool(
   "show_buttons",
   {
     description:
-      "Drop a button card into the chat. This tool returns immediately. Do not wait for a click and do not ask the user to choose before finishing. After calling it, complete your reply. If the user later clicks a button, a new chat message will arrive with that choice.",
+      "Drop a nested button card into the chat. Layout nodes are stack (vertical or horizontal), grid (columns), and button. Size tokens: compact, hug, stretch, plus optional width/height. clickMode once disables the other buttons after the first click; repeat leaves them clickable. This tool returns immediately. Do not wait for a click. After calling it, complete your reply. If the user later clicks a button, a new chat message will arrive with that choice.",
     inputSchema: {
       id: z.string().describe("Card id"),
       title: z.string().optional().describe("Optional card title"),
       prompt: z.string().optional().describe("Optional prompt shown on the card"),
+      clickMode: z.enum(["once", "repeat"]).optional().describe("once locks other buttons after a click; repeat keeps them clickable. Default once."),
+      root: layoutNodeSchema.describe("Root layout node"),
     },
     _meta: {
       ui: {
@@ -57,20 +59,32 @@ server.registerTool(
       },
     },
   },
-  async ({ id, title, prompt }) => ({
-    content: [
-      {
-        type: "text" as const,
-        text: "Button card displayed. Do not wait for a click.",
+  async ({ id, title, prompt, clickMode, root }) => {
+    const error = layoutError(root);
+    if (error) {
+      return {
+        content: [{ type: "text" as const, text: error }],
+        isError: true,
+      };
+    }
+    const mode = clickMode ?? "once";
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: "Button card displayed. Do not wait for a click.",
+        },
+      ],
+      structuredContent: {
+        id,
+        title,
+        prompt,
+        clickMode: mode,
+        root,
+        waitForClick: false,
       },
-    ],
-    structuredContent: {
-      id,
-      title,
-      prompt,
-      waitForClick: false,
-    },
-  })
+    };
+  }
 );
 
 const transport = new StdioServerTransport();

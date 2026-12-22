@@ -2,7 +2,7 @@
 
 Cursor MCP App that shows chat cards for button layouts, checkbox multi-select, and questions.
 
-This first scaffold exposes `show_buttons` over stdio. Nested layouts, checkboxes, and the questions form land in later steps.
+`show_buttons` renders nested vertical, horizontal, and grid layouts over stdio. Checkboxes and the questions form land in later steps.
 
 ## Build
 
