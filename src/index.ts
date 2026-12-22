@@ -5,10 +5,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { checkboxError } from "./checkboxes.js";
 import { layoutError, layoutNodeSchema } from "./layout.js";
 import { BUTTONS_UI } from "./ui/buttons.js";
+import { CHECKBOXES_UI } from "./ui/checkboxes.js";
 
-const RESOURCE_URI = "ui://ag-ui-mcp-app/buttons";
+const BUTTONS_URI = "ui://ag-ui-mcp-app/buttons";
+const CHECKBOXES_URI = "ui://ag-ui-mcp-app/checkboxes";
 const MIME = "text/html;profile=mcp-app";
 
 const server = new McpServer({
@@ -18,7 +21,7 @@ const server = new McpServer({
 
 server.resource(
   "buttons-ui",
-  RESOURCE_URI,
+  BUTTONS_URI,
   {
     description: "Button layout card",
     mimeType: MIME,
@@ -54,7 +57,7 @@ server.registerTool(
     },
     _meta: {
       ui: {
-        resourceUri: RESOURCE_URI,
+        resourceUri: BUTTONS_URI,
         visibility: ["model", "app"],
       },
     },
@@ -82,6 +85,87 @@ server.registerTool(
         clickMode: mode,
         root,
         waitForClick: false,
+      },
+    };
+  }
+);
+
+server.resource(
+  "checkboxes-ui",
+  CHECKBOXES_URI,
+  {
+    description: "Checkbox multi-select card",
+    mimeType: MIME,
+  },
+  async (uri) => ({
+    contents: [
+      {
+        uri: uri.href,
+        mimeType: MIME,
+        text: CHECKBOXES_UI(),
+        _meta: {
+          ui: {
+            csp: {},
+            prefersBorder: false,
+          },
+        },
+      },
+    ],
+  })
+);
+
+server.registerTool(
+  "show_checkboxes",
+  {
+    description:
+      "Drop a vertical checkbox multi-select card into the chat. Options are { id, label }. minSelected defaults to 0 and maxSelected is optional. Empty submit is allowed when min is 0. This tool returns immediately. Do not wait for submit. After calling it, complete your reply. If the user later submits, a new chat message will arrive with the selected set.",
+    inputSchema: {
+      id: z.string().describe("Card id"),
+      title: z.string().optional().describe("Optional card title"),
+      prompt: z.string().optional().describe("Optional prompt shown on the card"),
+      options: z
+        .array(
+          z.object({
+            id: z.string(),
+            label: z.string(),
+          })
+        )
+        .describe("Checkbox options"),
+      minSelected: z.number().int().optional().describe("Minimum selected count. Default 0."),
+      maxSelected: z.number().int().optional().describe("Maximum selected count. Omit for no max."),
+      submitLabel: z.string().optional().describe("Submit button label. Default Submit."),
+    },
+    _meta: {
+      ui: {
+        resourceUri: CHECKBOXES_URI,
+        visibility: ["model", "app"],
+      },
+    },
+  },
+  async ({ id, title, prompt, options, minSelected, maxSelected, submitLabel }) => {
+    const error = checkboxError({ options, minSelected, maxSelected });
+    if (error) {
+      return {
+        content: [{ type: "text" as const, text: error }],
+        isError: true,
+      };
+    }
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: "Checkbox card displayed. Do not wait for submit.",
+        },
+      ],
+      structuredContent: {
+        id,
+        title,
+        prompt,
+        options,
+        minSelected: minSelected ?? 0,
+        maxSelected,
+        submitLabel: submitLabel ?? "Submit",
+        waitForSubmit: false,
       },
     };
   }
