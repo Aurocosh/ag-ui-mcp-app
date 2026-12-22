@@ -2,7 +2,7 @@
 
 Cursor MCP App that shows chat cards for button layouts, checkbox multi-select, and questions.
 
-`show_buttons` renders nested vertical, horizontal, and grid layouts over stdio. `show_checkboxes` renders a vertical multi-select form. The questions form lands in a later step.
+`show_buttons` renders nested vertical, horizontal, and grid layouts over stdio. `show_checkboxes` renders a vertical multi-select form. `show_questions` renders an AskQuestion-style form and returns immediately. Omitted `wait` means the agent should then call `await_questions` and wait for submit.
 
 ## Build
 
