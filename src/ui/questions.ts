@@ -116,10 +116,6 @@ export function QUESTIONS_UI(): string {
       window.parent.postMessage({ jsonrpc: "2.0", method, params: params || {} }, "*");
     }
 
-    function waitMode() {
-      return !card || card.wait !== false;
-    }
-
     function isolateKeys(el) {
       ["keydown", "keyup", "keypress"].forEach((type) => {
         el.addEventListener(type, (event) => {
@@ -300,19 +296,11 @@ export function QUESTIONS_UI(): string {
       locked = true;
       document.querySelectorAll("#questions input, #questions button, #submit").forEach((el) => { el.disabled = true; });
       try {
-        if (waitMode()) {
-          await sendRequest("tools/call", {
-            name: "submit_questions",
-            arguments: { id: String(card.id), answers }
-          });
-          document.getElementById("status").textContent = "Submitted";
-        } else {
-          await sendRequest("ui/message", {
-            role: "user",
-            content: [{ type: "text", text: followUpText(answers) }]
-          });
-          document.getElementById("status").textContent = "Sent";
-        }
+        await sendRequest("ui/message", {
+          role: "user",
+          content: [{ type: "text", text: followUpText(answers) }]
+        });
+        document.getElementById("status").textContent = "Sent";
       } catch (error) {
         locked = false;
         document.querySelectorAll("#questions input, #questions button").forEach((el) => { el.disabled = false; });
@@ -366,7 +354,6 @@ export function QUESTIONS_UI(): string {
         render({
           id: "preview",
           title: "Preview questions",
-          wait: false,
           questions: [
             {
               id: "preview-q",

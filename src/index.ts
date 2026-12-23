@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { checkboxError } from "./checkboxes.js";
 import { layoutError, layoutNodeSchema } from "./layout.js";
-import { customModeOf, formatAnswers, questionsError, type QuestionAnswer } from "./questions.js";
+import { customModeOf, questionsError } from "./questions.js";
 import { BUTTONS_UI } from "./ui/buttons.js";
 import { CHECKBOXES_UI } from "./ui/checkboxes.js";
 import { QUESTIONS_UI } from "./ui/questions.js";
@@ -16,21 +16,6 @@ const BUTTONS_URI = "ui://ag-ui-mcp-app/buttons";
 const CHECKBOXES_URI = "ui://ag-ui-mcp-app/checkboxes";
 const QUESTIONS_URI = "ui://ag-ui-mcp-app/questions";
 const MIME = "text/html;profile=mcp-app";
-
-type PendingQuestions = {
-  answers?: QuestionAnswer[];
-  waiters: Array<(answers: QuestionAnswer[]) => void>;
-};
-
-const pendingQuestions = new Map<string, PendingQuestions>();
-
-function pendingFor(id: string): PendingQuestions {
-  const existing = pendingQuestions.get(id);
-  if (existing) return existing;
-  const created: PendingQuestions = { waiters: [] };
-  pendingQuestions.set(id, created);
-  return created;
-}
 
 const questionOptionSchema = z.object({
   id: z.string(),
@@ -44,18 +29,6 @@ const questionSchema = z.object({
   options: z.array(questionOptionSchema),
   allowMultiple: z.boolean().optional(),
   customMode: z.enum(["option", "comment"]).optional().describe("Starting custom-text mode. option = alternative answer (A). comment = comment (C). Omitted means option. The user can still toggle."),
-});
-
-const questionAnswerSchema = z.object({
-  questionId: z.string(),
-  selected: z.array(
-    z.object({
-      id: z.string(),
-      label: z.string(),
-    })
-  ),
-  customText: z.string().optional(),
-  customMode: z.enum(["option", "comment"]).optional(),
 });
 
 const server = new McpServer({
@@ -240,40 +213,14 @@ server.resource(
 );
 
 server.registerTool(
-  "submit_questions",
-  {
-    description: "App-only callback that delivers questions-form answers to a waiting await_questions call.",
-    inputSchema: {
-      id: z.string().describe("Card id of the waiting questions form"),
-      answers: z.array(questionAnswerSchema).describe("Answers collected by the card"),
-    },
-    _meta: {
-      ui: {
-        visibility: ["app"],
-      },
-    },
-  },
-  async ({ id, answers }) => {
-    const pending = pendingFor(id);
-    pending.answers = answers;
-    const waiters = pending.waiters.splice(0);
-    for (const resolve of waiters) resolve(answers);
-    return {
-      content: [{ type: "text" as const, text: "Answers received." }],
-    };
-  }
-);
-
-server.registerTool(
   "show_questions",
   {
     description:
-      "Drop an AskQuestion-style questions card into the chat. Each question has options and always allows custom text. A small A/C toggle before the custom box sets whether that text is an alternative answer or a comment. Optional customMode sets the starting toggle; omitted means option. The user can still toggle. allowMultiple defaults to single select. This tool returns immediately so the card can mount. wait defaults to true: after this returns, call await_questions with the same card id and wait for that tool to return the answers. If wait is false, do not call await_questions; a later submit arrives as a new chat message.",
+      "Drop an AskQuestion-style questions card into the chat. Each question has options and always allows custom text. A small A/C toggle before the custom box sets whether that text is an alternative answer or a comment. Optional customMode sets the starting toggle; omitted means option. The user can still toggle. allowMultiple defaults to single select. This tool returns immediately. Do not wait for submit. After calling it, complete your reply. If the user later submits, a new chat message will arrive with the answers.",
     inputSchema: {
       id: z.string().describe("Card id"),
       title: z.string().optional().describe("Optional card title"),
       questions: z.array(questionSchema).describe("Questions to show, max 8"),
-      wait: z.boolean().optional().describe("Wait for submit. Omitted means true."),
     },
     _meta: {
       ui: {
@@ -282,7 +229,7 @@ server.registerTool(
       },
     },
   },
-  async ({ id, title, questions, wait }) => {
+  async ({ id, title, questions }) => {
     const error = questionsError(questions);
     if (error) {
       return {
@@ -290,7 +237,6 @@ server.registerTool(
         isError: true,
       };
     }
-    const shouldWait = wait !== false;
     const card = {
       id,
       title,
@@ -298,20 +244,8 @@ server.registerTool(
         ...question,
         customMode: customModeOf(question),
       })),
-      wait: shouldWait,
+      waitForSubmit: false,
     };
-    if (shouldWait) {
-      pendingFor(id);
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `Questions card displayed. Call await_questions with id "${id}" and wait for the answers.`,
-          },
-        ],
-        structuredContent: card,
-      };
-    }
     return {
       content: [
         {
@@ -320,44 +254,6 @@ server.registerTool(
         },
       ],
       structuredContent: card,
-    };
-  }
-);
-
-server.registerTool(
-  "await_questions",
-  {
-    description:
-      "Wait for a questions card that was shown with wait true. Call this only after show_questions returns, using the same card id. This tool stays pending until the user submits. Do not call it when wait is false.",
-    inputSchema: {
-      id: z.string().describe("Card id from the matching show_questions call"),
-    },
-  },
-  async ({ id }) => {
-    const pending = pendingQuestions.get(id);
-    if (!pending) {
-      return {
-        content: [{ type: "text" as const, text: `No waiting questions card for id ${id}.` }],
-        isError: true,
-      };
-    }
-    const answers =
-      pending.answers ??
-      (await new Promise<QuestionAnswer[]>((resolve) => {
-        pending.waiters.push(resolve);
-      }));
-    pendingQuestions.delete(id);
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text: formatAnswers(id, answers),
-        },
-      ],
-      structuredContent: {
-        id,
-        answers,
-      },
     };
   }
 );

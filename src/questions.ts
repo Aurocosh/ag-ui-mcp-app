@@ -17,13 +17,6 @@ export type Question = {
   customMode?: CustomMode;
 };
 
-export type QuestionAnswer = {
-  questionId: string;
-  selected: { id: string; label: string }[];
-  customText?: string;
-  customMode?: CustomMode;
-};
-
 export function customModeOf(question: { customMode?: string }): CustomMode {
   return question.customMode === "comment" ? "comment" : "option";
 }
@@ -59,20 +52,4 @@ export function questionsError(questions: Question[]): string | null {
     }
   }
   return null;
-}
-
-export function formatAnswers(cardId: string, answers: QuestionAnswer[]): string {
-  if (!answers.length) {
-    return `User submitted card ${cardId} with no answers.`;
-  }
-  const parts = answers.map((answer) => {
-    const selected = answer.selected.map((item) => `${item.label} (${item.id})`);
-    const mode = customModeOf(answer);
-    const custom = answer.customText
-      ? `${mode === "option" ? "custom" : "comment"} "${answer.customText}"`
-      : "";
-    const value = [...selected, custom].filter(Boolean).join(", ") || "no answer";
-    return `${answer.questionId}: ${value}`;
-  });
-  return `User submitted card ${cardId}: ${parts.join("; ")}.`;
 }
