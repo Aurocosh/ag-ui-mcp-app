@@ -22,13 +22,15 @@ export function BUTTONS_UI(): string {
     html, body { height: auto; }
     body {
       font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      padding: 10px 12px 12px;
+      padding: 8px 10px;
       background: var(--bg);
       color: var(--text);
     }
-    h1 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
-    .prompt { margin-bottom: 8px; }
-    .status { margin-top: 8px; color: var(--muted); font-size: 11px; }
+    h1 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .prompt { margin-bottom: 6px; }
+    .prompt:empty { display: none; }
+    .status { margin-top: 6px; color: var(--muted); font-size: 11px; }
+    .status.idle { display: none; }
     .stack-vertical, .stack-horizontal, .grid { display: flex; }
     .stack-vertical { flex-direction: column; }
     .stack-horizontal { flex-direction: row; flex-wrap: wrap; align-items: stretch; }
@@ -63,6 +65,8 @@ export function BUTTONS_UI(): string {
     const pendingRequests = new Map();
     let card = null;
     let locked = false;
+    let lastReportedHeight = 0;
+    let measuring = false;
 
     function sendRequest(method, params) {
       const id = nextRequestId++;
@@ -74,6 +78,38 @@ export function BUTTONS_UI(): string {
 
     function sendNotification(method, params) {
       window.parent.postMessage({ jsonrpc: "2.0", method, params: params || {} }, "*");
+    }
+
+    function setStatus(text, idle) {
+      const status = document.getElementById("status");
+      status.textContent = text;
+      status.classList.toggle("idle", !!idle);
+      reportSize();
+    }
+
+    function measureContentHeight() {
+      const html = document.documentElement;
+      const body = document.body;
+      const previousHtmlHeight = html.style.height;
+      const previousBodyHeight = body.style.height;
+      measuring = true;
+      html.style.height = "max-content";
+      body.style.height = "max-content";
+      const height = Math.ceil(body.getBoundingClientRect().height);
+      html.style.height = previousHtmlHeight;
+      body.style.height = previousBodyHeight;
+      measuring = false;
+      return height;
+    }
+
+    function reportSize() {
+      if (measuring) return;
+      const height = measureContentHeight();
+      if (!height) return;
+      const frameHeight = Math.ceil(window.innerHeight);
+      if (height === lastReportedHeight && Math.abs(frameHeight - height) <= 1) return;
+      lastReportedHeight = height;
+      sendNotification("ui/notifications/size-changed", { height: height });
     }
 
     function cssSize(value) {
@@ -139,9 +175,9 @@ export function BUTTONS_UI(): string {
           role: "user",
           content: [{ type: "text", text }]
         });
-        document.getElementById("status").textContent = mode === "once" ? "Sent" : "Sent. You can click again.";
+        setStatus(mode === "once" ? "Sent" : "Sent. You can click again.", false);
       } catch (error) {
-        document.getElementById("status").textContent = "Could not send: " + (error && error.message ? error.message : error);
+        setStatus("Could not send: " + (error && error.message ? error.message : error), false);
         locked = false;
         setButtonsDisabled(false);
         return;
@@ -158,6 +194,7 @@ export function BUTTONS_UI(): string {
       const root = document.getElementById("root");
       root.replaceChildren();
       if (data.root) root.appendChild(renderNode(data.root));
+      reportSize();
     }
 
     window.addEventListener("message", (event) => {
@@ -175,13 +212,13 @@ export function BUTTONS_UI(): string {
 
       if (message.method === "ui/notifications/tool-input") {
         render(message.params && message.params.arguments);
-        document.getElementById("status").textContent = "Ready";
+        setStatus("Ready", true);
       }
 
       if (message.method === "ui/notifications/tool-result") {
         const result = message.params || {};
         render(result.structuredContent || result);
-        document.getElementById("status").textContent = "Ready";
+        setStatus("Ready", true);
       }
     });
 
@@ -196,9 +233,10 @@ export function BUTTONS_UI(): string {
           document.documentElement.style.colorScheme = initResult.hostContext.theme;
         }
         sendNotification("ui/notifications/initialized", {});
-        document.getElementById("status").textContent = "Waiting for data...";
+        setStatus("Waiting for data...", false);
+        reportSize();
       } catch (error) {
-        document.getElementById("status").textContent = "Standalone preview";
+        setStatus("Standalone preview", false);
         render({
           id: "preview",
           title: "Preview card",
@@ -212,6 +250,12 @@ export function BUTTONS_UI(): string {
       }
     }
 
+    if (typeof ResizeObserver === "function") {
+      const resizeObserver = new ResizeObserver(() => reportSize());
+      resizeObserver.observe(document.documentElement);
+      resizeObserver.observe(document.body);
+    }
+    window.addEventListener("load", reportSize);
     initialize();
   <\/script>
 </body>
