@@ -205,7 +205,7 @@ Add this stdio server to Cursor MCP config:
 }
 ```
 
-`npx` downloads the published package and starts the built server. Pin a version with `ag-ui-mcp-app@0.1.0` if you do not want npm to re-resolve on each launch.
+`npx` downloads the published package and starts the built server. Pin a version with `ag-ui-mcp-app@0.2.0` if you do not want npm to re-resolve on each launch.
 
 ## Develop locally
 

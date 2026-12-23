@@ -205,7 +205,7 @@ export function CHECKBOXES_UI(): string {
         const initResult = await sendRequest("ui/initialize", {
           protocolVersion: "2025-06-18",
           capabilities: {},
-          clientInfo: { name: "ag-ui-mcp-app", version: "0.1.0" }
+          clientInfo: { name: "ag-ui-mcp-app", version: "0.2.0" }
         });
         if (initResult && initResult.hostContext && initResult.hostContext.theme) {
           document.documentElement.style.colorScheme = initResult.hostContext.theme;
