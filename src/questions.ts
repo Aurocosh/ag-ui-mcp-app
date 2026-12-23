@@ -14,6 +14,7 @@ export type Question = {
   prompt: string;
   options: QuestionOption[];
   allowMultiple?: boolean;
+  customMode?: CustomMode;
 };
 
 export type QuestionAnswer = {
@@ -24,7 +25,7 @@ export type QuestionAnswer = {
 };
 
 export function customModeOf(question: { customMode?: string }): CustomMode {
-  return question.customMode === "option" ? "option" : "comment";
+  return question.customMode === "comment" ? "comment" : "option";
 }
 
 export function questionsError(questions: Question[]): string | null {
@@ -45,6 +46,9 @@ export function questionsError(questions: Question[]): string | null {
     }
     if (question.options.length > MAX_OPTIONS_PER_QUESTION) {
       return `Question ${question.id} has ${question.options.length} options; the cap is ${MAX_OPTIONS_PER_QUESTION}.`;
+    }
+    if (question.customMode != null && question.customMode !== "option" && question.customMode !== "comment") {
+      return `Question ${question.id} has invalid customMode.`;
     }
     const optionIds = new Set<string>();
     for (const option of question.options) {

@@ -45,15 +45,32 @@ export function QUESTIONS_UI(): string {
     }
     label.row input { margin-top: 2px; }
     .recommended { color: var(--muted); font-size: 11px; }
-    .custom-mode {
+    .custom-row {
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      color: var(--muted);
-      font-size: 12px;
+      align-items: center;
+      gap: 6px;
     }
+    button.mode-toggle {
+      appearance: none;
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 3px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0;
+      cursor: pointer;
+    }
+    button.mode-toggle:disabled { opacity: 0.55; cursor: default; }
     input.custom {
-      width: 100%;
+      flex: 1 1 auto;
+      width: auto;
+      min-width: 0;
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
@@ -116,18 +133,30 @@ export function QUESTIONS_UI(): string {
     }
 
     function customModeOf(block) {
-      const chosen = block && block.querySelector("input.mode:checked");
-      return chosen && chosen.value === "option" ? "option" : "comment";
+      return block && block.dataset.customMode === "comment" ? "comment" : "option";
     }
 
-    function syncCustomPlaceholder(block) {
+    function modeTooltip(mode) {
+      return mode === "comment"
+        ? "Custom text is a comment. Click to make it an alternative answer."
+        : "Custom text is an alternative answer. Click to make it a comment.";
+    }
+
+    function syncModeToggle(block) {
+      const toggle = block.querySelector("button.mode-toggle");
+      const mode = customModeOf(block);
+      if (toggle) {
+        toggle.textContent = mode === "comment" ? "C" : "A";
+        toggle.title = modeTooltip(mode);
+        toggle.setAttribute("aria-label", modeTooltip(mode));
+      }
       const custom = block.querySelector("input.custom");
-      if (custom) custom.placeholder = customModeOf(block) === "option" ? "Other answer" : "Comment";
+      if (custom) custom.placeholder = mode === "option" ? "Other answer" : "Comment";
     }
 
-    function applyCustomMode(block) {
-      block.dataset.customMode = customModeOf(block);
-      syncCustomPlaceholder(block);
+    function applyCustomMode(block, mode) {
+      block.dataset.customMode = mode === "comment" ? "comment" : "option";
+      syncModeToggle(block);
       onCustomInput(block);
     }
 
@@ -196,7 +225,7 @@ export function QUESTIONS_UI(): string {
         const block = document.createElement("div");
         block.className = "question";
         block.dataset.questionId = String(question.id == null ? "" : question.id);
-        block.dataset.customMode = "comment";
+        block.dataset.customMode = question.customMode === "comment" ? "comment" : "option";
         const multiple = question.allowMultiple === true;
         block.dataset.allowMultiple = multiple ? "true" : "false";
         const prompt = document.createElement("div");
@@ -231,33 +260,24 @@ export function QUESTIONS_UI(): string {
           }
           block.appendChild(row);
         });
+        const customRow = document.createElement("div");
+        customRow.className = "custom-row";
+        const toggle = document.createElement("button");
+        toggle.className = "mode-toggle";
+        toggle.type = "button";
+        isolateKeys(toggle);
+        toggle.addEventListener("click", () => {
+          applyCustomMode(block, customModeOf(block) === "comment" ? "option" : "comment");
+        });
         const custom = document.createElement("input");
         custom.className = "custom";
         custom.type = "text";
-        custom.placeholder = "Comment";
         isolateKeys(custom);
         custom.addEventListener("input", () => onCustomInput(block));
-        block.appendChild(custom);
-        const modeRow = document.createElement("div");
-        modeRow.className = "custom-mode";
-        [["comment", "Comment"], ["option", "Alternative answer"]].forEach((pair) => {
-          const modeLabel = document.createElement("label");
-          modeLabel.className = "row";
-          const modeInput = document.createElement("input");
-          modeInput.className = "mode";
-          modeInput.type = "radio";
-          modeInput.name = "q-" + qIndex + "-mode";
-          modeInput.value = pair[0];
-          modeInput.checked = pair[0] === "comment";
-          isolateKeys(modeInput);
-          modeInput.addEventListener("change", () => applyCustomMode(block));
-          const modeText = document.createElement("span");
-          modeText.textContent = pair[1];
-          modeLabel.appendChild(modeInput);
-          modeLabel.appendChild(modeText);
-          modeRow.appendChild(modeLabel);
-        });
-        block.appendChild(modeRow);
+        customRow.appendChild(toggle);
+        customRow.appendChild(custom);
+        block.appendChild(customRow);
+        syncModeToggle(block);
         root.appendChild(block);
       });
       syncSubmitState();
@@ -278,7 +298,7 @@ export function QUESTIONS_UI(): string {
       const answers = collectAnswers();
       if (answers.some((answer) => !questionAnswered(answer))) return;
       locked = true;
-      document.querySelectorAll("#questions input, #submit").forEach((el) => { el.disabled = true; });
+      document.querySelectorAll("#questions input, #questions button, #submit").forEach((el) => { el.disabled = true; });
       try {
         if (waitMode()) {
           await sendRequest("tools/call", {
@@ -295,7 +315,7 @@ export function QUESTIONS_UI(): string {
         }
       } catch (error) {
         locked = false;
-        document.querySelectorAll("#questions input").forEach((el) => { el.disabled = false; });
+        document.querySelectorAll("#questions input, #questions button").forEach((el) => { el.disabled = false; });
         syncSubmitState();
         document.getElementById("status").textContent = "Could not send: " + (error && error.message ? error.message : error);
       }
