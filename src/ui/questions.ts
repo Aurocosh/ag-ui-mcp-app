@@ -100,6 +100,10 @@ export function QUESTIONS_UI(): string {
       return Array.prototype.slice.call(document.querySelectorAll("#questions .question"));
     }
 
+    function customModeOf(block) {
+      return block && block.dataset.customMode === "option" ? "option" : "comment";
+    }
+
     function collectAnswers() {
       return questionBlocks().map((block) => {
         const selected = Array.prototype.slice.call(block.querySelectorAll("input.option:checked")).map((input) => ({
@@ -111,7 +115,8 @@ export function QUESTIONS_UI(): string {
         return {
           questionId: block.dataset.questionId || "",
           selected,
-          customText: customText || undefined
+          customText: customText || undefined,
+          customMode: customModeOf(block)
         };
       });
     }
@@ -134,6 +139,20 @@ export function QUESTIONS_UI(): string {
         block.querySelectorAll("input.option").forEach((other) => {
           if (other !== input) other.checked = false;
         });
+        if (customModeOf(block) === "option") {
+          const custom = block.querySelector("input.custom");
+          if (custom) custom.value = "";
+        }
+      }
+      syncSubmitState();
+    }
+
+    function onCustomInput(block) {
+      if (customModeOf(block) === "option" && block.dataset.allowMultiple !== "true") {
+        const custom = block.querySelector("input.custom");
+        if (custom && String(custom.value).trim()) {
+          block.querySelectorAll("input.option").forEach((input) => { input.checked = false; });
+        }
       }
       syncSubmitState();
     }
@@ -150,11 +169,14 @@ export function QUESTIONS_UI(): string {
         const block = document.createElement("div");
         block.className = "question";
         block.dataset.questionId = String(question.id == null ? "" : question.id);
+        const customMode = question.customMode === "option" ? "option" : "comment";
+        block.dataset.customMode = customMode;
+        const multiple = question.allowMultiple === true;
+        block.dataset.allowMultiple = multiple ? "true" : "false";
         const prompt = document.createElement("div");
         prompt.className = "prompt";
         prompt.textContent = String(question.prompt == null ? "" : question.prompt);
         block.appendChild(prompt);
-        const multiple = question.allowMultiple === true;
         const options = Array.isArray(question.options) ? question.options : [];
         options.forEach((option, oIndex) => {
           const row = document.createElement("label");
@@ -185,8 +207,8 @@ export function QUESTIONS_UI(): string {
         const custom = document.createElement("input");
         custom.className = "custom";
         custom.type = "text";
-        custom.placeholder = "Custom answer";
-        custom.addEventListener("input", syncSubmitState);
+        custom.placeholder = customMode === "option" ? "Other answer" : "Comment";
+        custom.addEventListener("input", () => onCustomInput(block));
         block.appendChild(custom);
         root.appendChild(block);
       });
@@ -196,7 +218,7 @@ export function QUESTIONS_UI(): string {
     function followUpText(answers) {
       const parts = answers.map((answer) => {
         const selected = answer.selected.map((item) => item.label + " (" + item.id + ")");
-        const custom = answer.customText ? 'custom "' + answer.customText + '"' : "";
+        const custom = answer.customText ? ((answer.customMode === "option" ? "custom" : "comment") + ' "' + answer.customText + '"') : "";
         const value = selected.concat(custom ? [custom] : []).join(", ") || "no answer";
         return answer.questionId + ": " + value;
       });

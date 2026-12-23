@@ -7,18 +7,26 @@ export type QuestionOption = {
   recommended?: boolean;
 };
 
+export type CustomMode = "option" | "comment";
+
 export type Question = {
   id: string;
   prompt: string;
   options: QuestionOption[];
   allowMultiple?: boolean;
+  customMode?: CustomMode;
 };
 
 export type QuestionAnswer = {
   questionId: string;
   selected: { id: string; label: string }[];
   customText?: string;
+  customMode?: CustomMode;
 };
+
+export function customModeOf(question: { customMode?: string }): CustomMode {
+  return question.customMode === "option" ? "option" : "comment";
+}
 
 export function questionsError(questions: Question[]): string | null {
   if (!questions.length) {
@@ -39,6 +47,9 @@ export function questionsError(questions: Question[]): string | null {
     if (question.options.length > MAX_OPTIONS_PER_QUESTION) {
       return `Question ${question.id} has ${question.options.length} options; the cap is ${MAX_OPTIONS_PER_QUESTION}.`;
     }
+    if (question.customMode != null && question.customMode !== "option" && question.customMode !== "comment") {
+      return `Question ${question.id} has invalid customMode.`;
+    }
     const optionIds = new Set<string>();
     for (const option of question.options) {
       if (optionIds.has(option.id)) {
@@ -56,7 +67,10 @@ export function formatAnswers(cardId: string, answers: QuestionAnswer[]): string
   }
   const parts = answers.map((answer) => {
     const selected = answer.selected.map((item) => `${item.label} (${item.id})`);
-    const custom = answer.customText ? `custom "${answer.customText}"` : "";
+    const mode = customModeOf(answer);
+    const custom = answer.customText
+      ? `${mode === "option" ? "custom" : "comment"} "${answer.customText}"`
+      : "";
     const value = [...selected, custom].filter(Boolean).join(", ") || "no answer";
     return `${answer.questionId}: ${value}`;
   });
