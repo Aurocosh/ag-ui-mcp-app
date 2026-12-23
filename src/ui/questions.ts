@@ -96,6 +96,14 @@ export function QUESTIONS_UI(): string {
       return !card || card.wait !== false;
     }
 
+    function isolateKeys(el) {
+      ["keydown", "keyup", "keypress"].forEach((type) => {
+        el.addEventListener(type, (event) => {
+          event.stopPropagation();
+        });
+      });
+    }
+
     function questionBlocks() {
       return Array.prototype.slice.call(document.querySelectorAll("#questions .question"));
     }
@@ -188,6 +196,7 @@ export function QUESTIONS_UI(): string {
           input.value = String(option.id == null ? "" : option.id);
           input.dataset.label = String(option.label == null ? "" : option.label);
           input.id = "q" + qIndex + "-o" + oIndex;
+          isolateKeys(input);
           input.addEventListener("change", () => {
             if (!multiple) onSingleSelect(block, input);
             else syncSubmitState();
@@ -208,6 +217,7 @@ export function QUESTIONS_UI(): string {
         custom.className = "custom";
         custom.type = "text";
         custom.placeholder = customMode === "option" ? "Other answer" : "Comment";
+        isolateKeys(custom);
         custom.addEventListener("input", () => onCustomInput(block));
         block.appendChild(custom);
         root.appendChild(block);
