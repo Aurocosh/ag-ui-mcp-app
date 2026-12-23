@@ -45,6 +45,13 @@ export function QUESTIONS_UI(): string {
     }
     label.row input { margin-top: 2px; }
     .recommended { color: var(--muted); font-size: 11px; }
+    .custom-mode {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
     input.custom {
       width: 100%;
       border: 1px solid var(--border);
@@ -109,7 +116,19 @@ export function QUESTIONS_UI(): string {
     }
 
     function customModeOf(block) {
-      return block && block.dataset.customMode === "option" ? "option" : "comment";
+      const chosen = block && block.querySelector("input.mode:checked");
+      return chosen && chosen.value === "option" ? "option" : "comment";
+    }
+
+    function syncCustomPlaceholder(block) {
+      const custom = block.querySelector("input.custom");
+      if (custom) custom.placeholder = customModeOf(block) === "option" ? "Other answer" : "Comment";
+    }
+
+    function applyCustomMode(block) {
+      block.dataset.customMode = customModeOf(block);
+      syncCustomPlaceholder(block);
+      onCustomInput(block);
     }
 
     function collectAnswers() {
@@ -177,8 +196,7 @@ export function QUESTIONS_UI(): string {
         const block = document.createElement("div");
         block.className = "question";
         block.dataset.questionId = String(question.id == null ? "" : question.id);
-        const customMode = question.customMode === "option" ? "option" : "comment";
-        block.dataset.customMode = customMode;
+        block.dataset.customMode = "comment";
         const multiple = question.allowMultiple === true;
         block.dataset.allowMultiple = multiple ? "true" : "false";
         const prompt = document.createElement("div");
@@ -216,10 +234,30 @@ export function QUESTIONS_UI(): string {
         const custom = document.createElement("input");
         custom.className = "custom";
         custom.type = "text";
-        custom.placeholder = customMode === "option" ? "Other answer" : "Comment";
+        custom.placeholder = "Comment";
         isolateKeys(custom);
         custom.addEventListener("input", () => onCustomInput(block));
         block.appendChild(custom);
+        const modeRow = document.createElement("div");
+        modeRow.className = "custom-mode";
+        [["comment", "Comment"], ["option", "Alternative answer"]].forEach((pair) => {
+          const modeLabel = document.createElement("label");
+          modeLabel.className = "row";
+          const modeInput = document.createElement("input");
+          modeInput.className = "mode";
+          modeInput.type = "radio";
+          modeInput.name = "q-" + qIndex + "-mode";
+          modeInput.value = pair[0];
+          modeInput.checked = pair[0] === "comment";
+          isolateKeys(modeInput);
+          modeInput.addEventListener("change", () => applyCustomMode(block));
+          const modeText = document.createElement("span");
+          modeText.textContent = pair[1];
+          modeLabel.appendChild(modeInput);
+          modeLabel.appendChild(modeText);
+          modeRow.appendChild(modeLabel);
+        });
+        block.appendChild(modeRow);
         root.appendChild(block);
       });
       syncSubmitState();

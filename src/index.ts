@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { checkboxError } from "./checkboxes.js";
 import { layoutError, layoutNodeSchema } from "./layout.js";
-import { customModeOf, formatAnswers, questionsError, type QuestionAnswer } from "./questions.js";
+import { formatAnswers, questionsError, type QuestionAnswer } from "./questions.js";
 import { BUTTONS_UI } from "./ui/buttons.js";
 import { CHECKBOXES_UI } from "./ui/checkboxes.js";
 import { QUESTIONS_UI } from "./ui/questions.js";
@@ -43,7 +43,6 @@ const questionSchema = z.object({
   prompt: z.string(),
   options: z.array(questionOptionSchema),
   allowMultiple: z.boolean().optional(),
-  customMode: z.enum(["option", "comment"]).optional().describe("option: custom text is an alternative answer. comment: extra commentary. Omitted means comment."),
 });
 
 const questionAnswerSchema = z.object({
@@ -268,7 +267,7 @@ server.registerTool(
   "show_questions",
   {
     description:
-      "Drop an AskQuestion-style questions card into the chat. Each question has options and always allows custom text. allowMultiple defaults to single select. customMode option treats custom text as an alternative answer; comment keeps it as extra commentary. Omitted customMode means comment. This tool returns immediately so the card can mount. wait defaults to true: after this returns, call await_questions with the same card id and wait for that tool to return the answers. If wait is false, do not call await_questions; a later submit arrives as a new chat message.",
+      "Drop an AskQuestion-style questions card into the chat. Each question has options and always allows custom text. The person filling the card chooses, per question, whether that custom text is an alternative answer or a comment. Default is comment. allowMultiple defaults to single select. This tool returns immediately so the card can mount. wait defaults to true: after this returns, call await_questions with the same card id and wait for that tool to return the answers. If wait is false, do not call await_questions; a later submit arrives as a new chat message.",
     inputSchema: {
       id: z.string().describe("Card id"),
       title: z.string().optional().describe("Optional card title"),
@@ -294,10 +293,7 @@ server.registerTool(
     const card = {
       id,
       title,
-      questions: questions.map((question) => ({
-        ...question,
-        customMode: customModeOf(question),
-      })),
+      questions,
       wait: shouldWait,
     };
     if (shouldWait) {
