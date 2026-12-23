@@ -6,15 +6,24 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { checkboxError } from "./checkboxes.js";
+import {
+  inputsError,
+  readInputSubmit,
+  registerInputCard,
+  storeInputSubmit,
+  type InputField,
+} from "./inputs.js";
 import { layoutError, layoutNodeSchema } from "./layout.js";
 import { customModeOf, questionsError } from "./questions.js";
 import { BUTTONS_UI } from "./ui/buttons.js";
 import { CHECKBOXES_UI } from "./ui/checkboxes.js";
+import { INPUTS_UI } from "./ui/inputs.js";
 import { QUESTIONS_UI } from "./ui/questions.js";
 
 const BUTTONS_URI = "ui://ag-ui-mcp-app/buttons";
 const CHECKBOXES_URI = "ui://ag-ui-mcp-app/checkboxes";
 const QUESTIONS_URI = "ui://ag-ui-mcp-app/questions";
+const INPUTS_URI = "ui://ag-ui-mcp-app/inputs";
 const MIME = "text/html;profile=mcp-app";
 
 const questionOptionSchema = z.object({
@@ -29,6 +38,30 @@ const questionSchema = z.object({
   options: z.array(questionOptionSchema),
   allowMultiple: z.boolean().optional(),
   customMode: z.enum(["option", "comment"]).optional().describe("Starting custom-text mode. option = alternative answer (A). comment = comment (C). Omitted means option. The user can still toggle."),
+});
+
+const comboOptionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+});
+
+const inputFieldSchema = z.object({
+  id: z.string(),
+  type: z.enum(["text", "textarea", "integer", "float", "combo", "spin"]),
+  label: z.string(),
+  value: z.union([z.string(), z.number()]).optional().describe("Suggested value the person can leave or edit"),
+  required: z.boolean().optional(),
+  placeholder: z.string().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  step: z.number().optional(),
+  maxLength: z.number().int().optional(),
+  options: z.array(comboOptionSchema).optional().describe("Closed combo options. Required when type is combo."),
+});
+
+const fieldSubmitSchema = z.object({
+  id: z.string(),
+  value: z.union([z.string(), z.number()]),
 });
 
 const server = new McpServer({
@@ -254,6 +287,137 @@ server.registerTool(
         },
       ],
       structuredContent: card,
+    };
+  }
+);
+
+server.resource(
+  "inputs-ui",
+  INPUTS_URI,
+  {
+    description: "Typed inputs card",
+    mimeType: MIME,
+  },
+  async (uri) => ({
+    contents: [
+      {
+        uri: uri.href,
+        mimeType: MIME,
+        text: INPUTS_UI(),
+        _meta: {
+          ui: {
+            csp: {},
+            prefersBorder: false,
+          },
+        },
+      },
+    ],
+  })
+);
+
+server.registerTool(
+  "show_inputs",
+  {
+    description:
+      "Drop a typed inputs card into the chat. Fields: text, textarea, integer, float, combo, spin. Max 12 fields. Optional suggested value, required, placeholder, and validation. submitMode immediate (default) stores values and starts the next chat turn; deferred stores values only. This tool returns immediately. Do not wait for submit. After calling it, complete your reply. Immediate Submit later arrives as a new chat message. Use read_inputs to check stored values.",
+    inputSchema: {
+      id: z.string().describe("Card id"),
+      title: z.string().optional().describe("Optional card title"),
+      prompt: z.string().optional().describe("Optional prompt shown on the card"),
+      fields: z.array(inputFieldSchema).describe("Typed fields, max 12"),
+      submitLabel: z.string().optional().describe("Submit button label. Default Submit."),
+      submitMode: z.enum(["immediate", "deferred"]).optional().describe("immediate stores and starts the next turn. deferred stores only. Default immediate."),
+    },
+    _meta: {
+      ui: {
+        resourceUri: INPUTS_URI,
+        visibility: ["model", "app"],
+      },
+    },
+  },
+  async ({ id, title, prompt, fields, submitLabel, submitMode }) => {
+    const error = inputsError({ id, title, prompt, fields: fields as InputField[], submitLabel, submitMode });
+    if (error) {
+      return {
+        content: [{ type: "text" as const, text: error }],
+        isError: true,
+      };
+    }
+    const card = registerInputCard({
+      id,
+      title,
+      prompt,
+      fields: fields as InputField[],
+      submitLabel,
+      submitMode,
+    });
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: "Inputs card displayed. Do not wait for submit.",
+        },
+      ],
+      structuredContent: {
+        ...card,
+        waitForSubmit: false,
+      },
+    };
+  }
+);
+
+server.registerTool(
+  "submit_inputs",
+  {
+    description: "App-only callback that stores the last submitted inputs-card values.",
+    inputSchema: {
+      id: z.string().describe("Card id of the inputs form"),
+      values: z.array(fieldSubmitSchema).describe("Submitted field values"),
+    },
+    _meta: {
+      ui: {
+        visibility: ["app"],
+      },
+    },
+  },
+  async ({ id, values }) => {
+    const error = storeInputSubmit(id, values);
+    if (error) {
+      return {
+        content: [{ type: "text" as const, text: error }],
+        isError: true,
+      };
+    }
+    return {
+      content: [{ type: "text" as const, text: "Inputs stored." }],
+      structuredContent: { id, stored: true },
+    };
+  }
+);
+
+server.registerTool(
+  "read_inputs",
+  {
+    description:
+      "Read the last submitted values for an inputs card. Returns submitted true with values, or submitted false when nothing has been submitted yet. Live unsubmitted keystrokes are not published. If nothing was submitted, use the defaults you offered.",
+    inputSchema: {
+      id: z.string().describe("Card id of the inputs form"),
+    },
+  },
+  async ({ id }) => {
+    const result = readInputSubmit(id);
+    if ("error" in result) {
+      return {
+        content: [{ type: "text" as const, text: result.error }],
+        isError: true,
+      };
+    }
+    const text = result.submitted
+      ? `Inputs card ${id} last submit: ${result.values.map((item) => `${item.id}=${item.value === "" ? '""' : String(item.value)}`).join("; ")}.`
+      : `Inputs card ${id} has not been submitted.`;
+    return {
+      content: [{ type: "text" as const, text }],
+      structuredContent: result,
     };
   }
 );
