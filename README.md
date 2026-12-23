@@ -49,6 +49,29 @@ After `show_buttons` returns, finish the reply. Do not wait for the click in tha
 }
 ```
 
+A horizontal row of `hug` buttons:
+
+![Buttons card with Staging, Canary, and Production in a horizontal row](assets/buttons-horizontal-card.png)
+
+```json
+{
+  "id": "deploy-row",
+  "title": "Deploy",
+  "prompt": "Pick an environment.",
+  "clickMode": "once",
+  "root": {
+    "type": "stack",
+    "direction": "horizontal",
+    "gap": "sm",
+    "children": [
+      { "type": "button", "id": "staging", "label": "Staging", "size": "hug" },
+      { "type": "button", "id": "canary", "label": "Canary", "size": "hug" },
+      { "type": "button", "id": "production", "label": "Production", "size": "hug" }
+    ]
+  }
+}
+```
+
 ## Checkboxes
 
 `show_checkboxes` takes a card `id` and `options` (`id`, `label`). Optional: `title`, `prompt`, `minSelected` (default 0), `maxSelected` (omit for no max), `submitLabel` (default `Submit`). Empty submit is allowed when `minSelected` is 0.
