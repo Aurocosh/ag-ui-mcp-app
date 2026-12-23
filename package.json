@@ -2,7 +2,7 @@
   "name": "ag-ui-mcp-app",
   "version": "0.1.0",
   "type": "module",
-  "description": "Cursor MCP App that drops chat cards for nested button layouts, checkbox multi-select, and AskQuestion-style questions with custom text",
+  "description": "Cursor MCP App that drops chat cards for nested button layouts, checkbox multi-select, AskQuestion-style questions, and typed inputs",
   "main": "dist/index.js",
   "bin": {
     "ag-ui-mcp-app": "dist/index.js"

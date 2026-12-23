@@ -57,6 +57,7 @@ const inputFieldSchema = z.object({
   step: z.number().optional(),
   maxLength: z.number().int().optional(),
   options: z.array(comboOptionSchema).optional().describe("Closed combo options. Required when type is combo."),
+  labelLayout: z.enum(["inline", "stacked"]).optional().describe("Override the card label layout for this field. Textarea stays stacked."),
 });
 
 const fieldSubmitSchema = z.object({
@@ -319,7 +320,7 @@ server.registerTool(
   "show_inputs",
   {
     description:
-      "Drop a typed inputs card into the chat. Fields: text, textarea, integer, float, combo, spin. Max 12 fields. Optional suggested value, required, placeholder, and validation. submitMode immediate (default) stores values and starts the next chat turn; deferred stores values only. This tool returns immediately. Do not wait for submit. After calling it, complete your reply. Immediate Submit later arrives as a new chat message. Use read_inputs to check stored values.",
+      "Drop a typed inputs card into the chat. Fields: text, textarea, integer, float, combo, spin. Max 12 fields. Optional suggested value, required, placeholder, and validation. labelLayout inline (default) puts the label and input on one line; stacked puts the label above. A field may override labelLayout. Textarea stays stacked. layout stack (default) or grid with columns 1-8. submitMode immediate (default) stores values and starts the next chat turn; deferred stores values only. This tool returns immediately. Do not wait for submit. After calling it, complete your reply. Immediate Submit later arrives as a new chat message. Use read_inputs to check stored values.",
     inputSchema: {
       id: z.string().describe("Card id"),
       title: z.string().optional().describe("Optional card title"),
@@ -327,6 +328,9 @@ server.registerTool(
       fields: z.array(inputFieldSchema).describe("Typed fields, max 12"),
       submitLabel: z.string().optional().describe("Submit button label. Default Submit."),
       submitMode: z.enum(["immediate", "deferred"]).optional().describe("immediate stores and starts the next turn. deferred stores only. Default immediate."),
+      labelLayout: z.enum(["inline", "stacked"]).optional().describe("Card default label layout. inline = label and input on one line. stacked = label above input. Default inline."),
+      layout: z.enum(["stack", "grid"]).optional().describe("stack fills top to bottom. grid fills left to right. Default stack."),
+      columns: z.number().int().min(1).max(8).optional().describe("Grid column count, 1-8. Required when layout is grid."),
     },
     _meta: {
       ui: {
@@ -335,8 +339,18 @@ server.registerTool(
       },
     },
   },
-  async ({ id, title, prompt, fields, submitLabel, submitMode }) => {
-    const error = inputsError({ id, title, prompt, fields: fields as InputField[], submitLabel, submitMode });
+  async ({ id, title, prompt, fields, submitLabel, submitMode, labelLayout, layout, columns }) => {
+    const error = inputsError({
+      id,
+      title,
+      prompt,
+      fields: fields as InputField[],
+      submitLabel,
+      submitMode,
+      labelLayout,
+      layout,
+      columns,
+    });
     if (error) {
       return {
         content: [{ type: "text" as const, text: error }],
@@ -350,6 +364,9 @@ server.registerTool(
       fields: fields as InputField[],
       submitLabel,
       submitMode,
+      labelLayout,
+      layout,
+      columns,
     });
     return {
       content: [

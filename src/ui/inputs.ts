@@ -36,7 +36,17 @@ export function INPUTS_UI(): string {
       overflow: auto;
       margin-bottom: 10px;
     }
-    .field { display: flex; flex-direction: column; gap: 4px; }
+    .fields.grid { display: grid; align-items: start; }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field.inline {
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+    }
+    .field.inline .label {
+      flex: 0 0 auto;
+      max-width: 42%;
+    }
     .label { font-weight: 600; }
     .required { color: var(--muted); font-weight: 400; font-size: 11px; }
     input, textarea, select {
@@ -47,6 +57,11 @@ export function INPUTS_UI(): string {
       border-radius: 4px;
       font: inherit;
       padding: 6px 8px;
+    }
+    .field.inline input, .field.inline select {
+      flex: 1 1 auto;
+      width: auto;
+      min-width: 0;
     }
     textarea { min-height: 64px; resize: vertical; }
     button.submit {
@@ -154,6 +169,12 @@ export function INPUTS_UI(): string {
       submit.disabled = !canSubmit();
     }
 
+    function fieldLabelLayout(field) {
+      if (field && field.type === "textarea") return "stacked";
+      if (field && (field.labelLayout === "stacked" || field.labelLayout === "inline")) return field.labelLayout;
+      return card && card.labelLayout === "stacked" ? "stacked" : "inline";
+    }
+
     function makeControl(field) {
       const type = field.type;
       let control;
@@ -205,9 +226,12 @@ export function INPUTS_UI(): string {
       document.getElementById("submit").textContent = String(data.submitLabel || "Submit");
       const root = document.getElementById("fields");
       root.replaceChildren();
+      const grid = data.layout === "grid";
+      root.className = grid ? "fields grid" : "fields";
+      root.style.gridTemplateColumns = grid ? ("repeat(" + Math.max(1, Number(data.columns) || 1) + ", minmax(0, 1fr))") : "";
       (Array.isArray(data.fields) ? data.fields : []).forEach((field) => {
         const block = document.createElement("div");
-        block.className = "field";
+        block.className = "field " + fieldLabelLayout(field);
         block.dataset.fieldId = String(field.id == null ? "" : field.id);
         const label = document.createElement("div");
         label.className = "label";
@@ -308,6 +332,7 @@ export function INPUTS_UI(): string {
           id: "preview",
           title: "Preview inputs",
           prompt: "Handshake runs inside Cursor.",
+          labelLayout: "inline",
           fields: [
             { id: "name", type: "text", label: "Name", value: "Ada", required: true },
             { id: "notes", type: "textarea", label: "Notes" }

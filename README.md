@@ -2,13 +2,14 @@
 
 Cursor MCP App that drops interactive chat cards into the conversation. An agent calls a tool; Cursor mounts a small UI card; the person clicks or submits; the result comes back to the agent.
 
-This package is a local stdio server. It currently ships three cards:
+This package is a local stdio server. It currently ships four cards:
 
 | Card | Tool | What the person sees | How the answer returns |
 |------|------|----------------------|------------------------|
 | Buttons | `show_buttons` | Nested vertical, horizontal, and grid button layouts | The tool returns immediately. A later click arrives as a new chat message. |
 | Checkboxes | `show_checkboxes` | A vertical multi-select form with Submit | The tool returns immediately. A later submit arrives as a new chat message. |
 | Questions | `show_questions` | An AskQuestion-style form: options plus custom text | The tool returns immediately. A later submit arrives as a new chat message. |
+| Inputs | `show_inputs` | Typed fields: text, textarea, integer, float, combo, spin | The tool returns immediately. Immediate Submit starts the next turn. Deferred Submit stores values for `read_inputs`. |
 
 Requires Node.js 18 or later. Source: [Aurocosh/ag-ui-mcp-app](https://github.com/Aurocosh/ag-ui-mcp-app). License: MIT.
 
@@ -103,6 +104,64 @@ After `show_questions` returns, finish the reply. Do not wait for submit in that
         { "id": "none", "label": "Nothing else" },
         { "id": "follow-up", "label": "Needs a follow-up" }
       ]
+    }
+  ]
+}
+```
+
+## Inputs
+
+`show_inputs` takes a card `id` and `fields` (max 12). Each field has `id`, `type`, and `label`. Types: `text`, `textarea`, `integer`, `float`, `combo`, `spin`. Optional field properties: `value` (suggested default), `required`, `placeholder`, `min`, `max`, `step`, `maxLength`, `labelLayout` (`inline` or `stacked`) to override the card. Combo fields also take `options` (`id`, `label`) and accept only those ids. Spin fields need `min`, `max`, and `step`. Textarea stays stacked even when the card or field asks for inline.
+
+Optional card fields: `title`, `prompt`, `submitLabel` (default `Submit`), `submitMode` (`immediate` or `deferred`; omitted means `immediate`), `labelLayout` (`inline` or `stacked`; omitted means `inline` — label and control on one line), `layout` (`stack` or `grid`; omitted means `stack`), and `columns` (1–8, required when `layout` is `grid`). Grid fields fill left to right.
+
+Required empty fields block Submit. Optional empty fields come back with an empty value. The card stays editable after Submit. A later Submit replaces the stored set.
+
+Every Submit stores the values on the server. `immediate` then sends a chat message so the next agent turn receives the values. `deferred` stores only. `read_inputs` takes the card `id` and returns the last submitted set, or not-submitted. Live unsubmitted keystrokes are not published. If nothing was submitted, use the defaults you offered.
+
+Use `show_questions` for option lists. Use `show_inputs` for typed values, suggested text, numbers, combo, and spin.
+
+After `show_inputs` returns, finish the reply. Do not wait for submit in that same turn.
+
+![Inputs card with suggested subject, notes, channel, and retries](assets/inputs-card.png)
+
+```json
+{
+  "id": "release-fields",
+  "title": "Release fields",
+  "prompt": "Edit the suggestion or leave it as is.",
+  "submitMode": "immediate",
+  "fields": [
+    {
+      "id": "subject",
+      "type": "text",
+      "label": "Subject",
+      "value": "Add typed input cards",
+      "required": true
+    },
+    {
+      "id": "notes",
+      "type": "textarea",
+      "label": "Notes"
+    },
+    {
+      "id": "channel",
+      "type": "combo",
+      "label": "Channel",
+      "options": [
+        { "id": "stable", "label": "Stable" },
+        { "id": "beta", "label": "Beta" }
+      ],
+      "value": "stable"
+    },
+    {
+      "id": "retries",
+      "type": "spin",
+      "label": "Retries",
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "value": 1
     }
   ]
 }
